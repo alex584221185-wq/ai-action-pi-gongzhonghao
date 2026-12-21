@@ -152,6 +152,7 @@ function browserPath(){
   assert.deepEqual(errors,[]);
   report.standalone_images=record.images.length;
   report.image_bytes_preserved=true;
+  report.covers=await require('./covers.cjs')(context,base,record,read('本期配置.json'));
   report.passed=true;
  }catch(e){
   report.failure=e.message;
@@ -160,5 +161,5 @@ function browserPath(){
   fs.writeFileSync(path.join(base,'检查报告.json'),JSON.stringify(report,null,2));
   await browser.close();
  }
- console.log(JSON.stringify({passed:report.passed,images:record.images.length,draft_placeholders:report.draft_placeholders,placeholder_switch:report.placeholder_switch,viewports:mobile.map(x=>x.viewport),copy:report.copy,warnings}));
+ console.log(JSON.stringify({passed:report.passed,images:record.images.length,draft_placeholders:report.draft_placeholders,placeholder_switch:report.placeholder_switch,viewports:mobile.map(x=>x.viewport),copy:report.copy,covers:Object.keys(report.covers),warnings}));
 })().catch(e=>{console.error('检查未通过：'+e.message);process.exit(1);});

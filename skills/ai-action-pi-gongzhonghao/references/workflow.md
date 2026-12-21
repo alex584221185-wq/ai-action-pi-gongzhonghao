@@ -32,6 +32,25 @@
 - checks.required_phrases / checks.forbidden_phrases：本期要求检查的短语；无要求可省略。
 - images：每项含唯一 id、path、kind（photo / poster / illustration）、alt、caption、布尔值 use；use:false 必须附 reason。图片按正文顺序自动编号。支持 PNG、JPEG、GIF、WebP；照片/海报建议 PNG 或 JPEG。SVG、HEIC 需先另存为适用格式。
 
+## 正文与封面
+
+每次交付正文都跑完下面三步。build 只准备材料，check_layout.cjs 自动输出并解码两张 PNG，pack 校验封面内容未变再入 ZIP。交付目录为 公众号封面/横版.png 和 公众号封面/方形.png，不占正文配图编号。旧的仅正文配置也默认生成两张。
+
+- 不填 covers 时自动用实字排版，横版 2350×1000，方形 1280×1280。默认使用 title_lines 分行。品牌前缀和主题以全角竖线连接时，前缀可放到封面眉题。长标题请按语意分行，必要时定制，检查缩图和原图。
+- 已有本期定制 PNG 时，确认标题、期数和人物后，按下例在配置顶层填写 covers。title 与文章完整标题相同，图片路径相对配置文件。两张图独立排版并原样打包。改标题时复核并重新制作对应封面，不能只改配置。
+- 仅当用户当次明确只要正文，才使用 `"covers": false`，不得用它绕过缺图、解码或尺寸错误。下期恢复默认。需要改封面时在新目录重新构建。
+- 只生成本地文件。公众号编辑器需要单独选用封面，打包不代表上传或发布。
+
+```json
+{
+  "covers": {
+    "title": "与本期文章标题完全一致",
+    "wide": "定制封面/横版.png",
+    "square": "定制封面/方形.png"
+  }
+}
+```
+
 ## 环境
 
 构建和打包：Python 3.10+，仅标准库。macOS/Linux 通常用 python3，Windows 可用 py -3。

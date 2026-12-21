@@ -114,5 +114,28 @@ class WorkflowTest(unittest.TestCase):
         self.assertNotIn('<img ', html)
         self.assertIn('图片占位 01', html)
 
+    def test_default_cover_plan(self):
+        self.assertEqual(self.run_build().returncode, 0)
+        out = self.root/"成品"
+        record = json.loads((out/"构建记录.json").read_text())
+        self.assertEqual(set(record["cover_files"]), {"wide", "square"})
+        self.assertEqual(len(record["images"]), 1)
+
+    def test_explicit_text_only(self):
+        self.config["covers"] = False
+        self.save()
+        self.assertEqual(self.run_build().returncode, 0)
+        out = self.root/"成品"
+        self.assertFalse(json.loads((out/"本期配置.json").read_text())["covers"])
+        self.assertEqual(json.loads((out/"构建记录.json").read_text())["cover_files"], {})
+
+    def test_partial_or_stale_covers_fail(self):
+        for covers in [{"title":"新作者的新标题", "wide":"素材/a.png"},
+                       {"title":"旧标题", "wide":"素材/a.png", "square":"素材/a.png"}]:
+            self.config["covers"] = covers
+            self.save()
+            self.assertNotEqual(self.run_build().returncode, 0)
+            self.assertFalse((self.root/"成品").exists())
+
 if __name__ == "__main__":
     unittest.main()

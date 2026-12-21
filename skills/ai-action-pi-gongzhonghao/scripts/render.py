@@ -12,7 +12,28 @@ from pathlib import Path
 from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parents[1]
-VERSION = "1.0.1"
+VERSION = "1.1.0"
+COVER_FILES = {"wide": "公众号封面/横版.png", "square": "公众号封面/方形.png"}
+
+
+def prepare_covers(config, base, title, images):
+    covers = config.get("covers", "auto")
+    if covers == "auto" or covers is False:
+        return covers
+    if not isinstance(covers, dict) or covers.get("title") != title:
+        fail("封面配置需要与本期文章完全一致的 title，请先核对封面版本。")
+    for key, name in COVER_FILES.items():
+        if not isinstance(covers.get(key), str) or not covers[key].strip():
+            fail("当期封面必须同时提供横版 wide 和方形 square。")
+        source = base / Path(covers[key]).expanduser()
+        if not source.is_file():
+            fail("缺少封面：" + str(source))
+        data = source.read_bytes()
+        if not data.startswith(bytes.fromhex("89504e470d0a1a0a")):
+            fail("定制封面请使用 PNG 文件。")
+        images[name] = data
+    return {"title": title, **COVER_FILES}
+
 MIMES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
          ".gif": "image/gif", ".webp": "image/webp"}
 IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(image:([A-Za-z0-9_-]+)\)")
@@ -223,8 +244,14 @@ def build(args):
     preview = re.sub(r"@@([A-Z_]+)@@", lambda m: values[m[1]], shell)
     exported_config = {k: config[k] for k in ["schema_version", "brand", "edition", "author", "subtitle", "title_lines", "checks", "demo"] if k in config}
     exported_config["images"] = [{**{k: x[k] for k in ["id", "kind", "alt", "caption"]}, "use": True, "path": "配图/" + x["filename"]} for x in manifest]
+    exported_config["covers"] = prepare_covers(config, config_path.parent, title, output_images)
+    cover_files = {} if exported_config["covers"] is False else COVER_FILES
+    cover_note = ("封面在「公众号封面」目录。横版用于头图，方形用于方形展示。请分别预览标题和裁切效果。"
+                  if cover_files else "本次按要求仅导出正文，不含封面。")
     names_text = "\n".join(f'{x["number"]:02d} {x["filename"]}：{x["caption"]}' for x in manifest)
     instructions = f"""公众号排版使用说明（Skill v{VERSION}）
+
+{cover_note}
 
 1. 审稿时打开“初稿_图片占位.html”或“初稿_图片占位.md”，正文中直接标明图片位置、内容、对应文件和图注。打开“公众号排版预览.html”可看完整图文，点击“查看图片占位”切换。
 2. 复制标题、摘要到公众号对应栏位。
@@ -247,7 +274,7 @@ def build(args):
         (out / name).parent.mkdir(exist_ok=True)
         (out / name).write_bytes(data)
     fingerprint_files = sorted(list(output) + list(output_images))
-    record = {"skill_version": VERSION, "title": title, "summary": summary,
+    record = {"skill_version": VERSION, "cover_files": cover_files, "title": title, "summary": summary,
               "expected_title_lines": len(title_lines) if "title_lines" in config else None,
               "images": manifest, "source_texts": source_texts,
               "fingerprint_files": fingerprint_files,
@@ -263,6 +290,16 @@ def pack(args):
     if not report.get("passed") or current != record["fingerprint"] or current != report.get("fingerprint"):
         fail("检查报告未通过或已过期，请重新构建/检查后打包。")
     names = record["fingerprint_files"] + ["构建记录.json", "检查报告.json", "手机预览.png", "首屏预览.png", "初稿_图片占位.png"]
+    config = json.loads((folder / "本期配置.json").read_text(encoding="utf-8"))
+    covers = {} if config.get("covers") is False else COVER_FILES
+    if record.get("cover_files") != covers or set(report.get("covers", {})) != set(covers):
+        fail("缺少本期封面检查结果。请用新版重新构建、检查后打包。")
+    for key, name in covers.items():
+        file = folder / name
+        if not file.is_file() or hashlib.sha256(file.read_bytes()).hexdigest() != report["covers"][key]["sha256"]:
+            fail("封面缺失或检查后被修改：" + name)
+        if name not in names:
+            names.append(name)
     if any(not (folder / name).is_file() for name in names): fail("交付文件缺失。")
     destination = folder.with_name(folder.name + "_排版包.zip")
     if destination.exists(): fail("排版包已存在，请保留旧包，改用新版本目录。")
